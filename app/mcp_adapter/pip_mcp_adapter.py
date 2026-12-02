@@ -1,6 +1,17 @@
-from mcp.server import MCPServer
+import time
+from typing import Literal
 
+from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
+from pydantic import ValidationError
+
+from commands.chat_command import ChatCommand
+from data_transfer_objects.request import UserRequest
+from exceptions.conversation_forbidden_exception import ConversationForbiddenException
+from exceptions.invalid_session_exception import InvalidSessionException
+from exceptions.invalid_user_input_exception import InvalidUserInputException
+from exceptions.user_not_found_exception import UserNotFoundException
+from mcp_adapter.mcp_current_user import MCPCurrentUser
 from utils.mediator import Mediator
 
 class PipMCPAdapter:
@@ -20,14 +31,19 @@ class PipMCPAdapter:
         self._registerTools()
 
     def _registerTools(self) -> None:
-        @self.server.tools
+        @self.server.tool()
         async def ask_pip(
             userInput: str,
             ctx: Context,
             conversationId: int | None = None,
             language: Literal["en", "de"] = "en",
         ) -> dict[str, str | int]:
-        try:
+            """Ask Pip what an idiom means, or continue an existing Pip conversation.
+
+            Omit conversationId to start a new conversation. Pass the returned
+            conversationId on later calls to stay on the same chat.
+            """
+            try:
                 currentUser = await self.mcpCurrentUser.resolveCurrentUser(ctx.headers)
                 resolvedConversationId = (
                     conversationId
@@ -50,5 +66,4 @@ class PipMCPAdapter:
             except (ValidationError, InvalidUserInputException):
                 return {"error": "userInput is invalid"}
             except ConversationForbiddenException:
-                return {"error": "Conversation does not belong to the current user"} 
-        
+                return {"error": "Conversation does not belong to the current user"}
