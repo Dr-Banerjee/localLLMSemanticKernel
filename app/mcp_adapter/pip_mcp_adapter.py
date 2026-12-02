@@ -1,6 +1,6 @@
 from mcp.server import MCPServer
 
-from mcp_adapter.mcp_current_user import MCPCurrentUser
+from mcp.server.mcpserver import Context
 from utils.mediator import Mediator
 
 class PipMCPAdapter:
@@ -20,4 +20,35 @@ class PipMCPAdapter:
         self._registerTools()
 
     def _registerTools(self) -> None:
-        pass
+        @self.server.tools
+        async def ask_pip(
+            userInput: str,
+            ctx: Context,
+            conversationId: int | None = None,
+            language: Literal["en", "de"] = "en",
+        ) -> dict[str, str | int]:
+        try:
+                currentUser = await self.mcpCurrentUser.resolveCurrentUser(ctx.headers)
+                resolvedConversationId = (
+                    conversationId
+                    if conversationId is not None
+                    else int(time.time() * 1000)
+                )
+                result = await self.mediator.send(
+                    ChatCommand(
+                        resolvedConversationId,
+                        UserRequest(userInput=userInput, language=language),
+                        currentUser.id,
+                    )
+                )
+                return {
+                    "conversationId": resolvedConversationId,
+                    "response": result.response,
+                }
+            except (InvalidSessionException, UserNotFoundException) as error:
+                return {"error": str(error)}
+            except (ValidationError, InvalidUserInputException):
+                return {"error": "userInput is invalid"}
+            except ConversationForbiddenException:
+                return {"error": "Conversation does not belong to the current user"} 
+        
