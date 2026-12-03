@@ -15,6 +15,7 @@ dependencies = [
     "asyncpg",
     "alembic",
     "ollama",
+    "mcp>=2.3.0",
 ]
 
 [project.optional-dependencies]
