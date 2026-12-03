@@ -1,3 +1,5 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -31,9 +33,18 @@ from query_handlers.conversation_summaries_query_handler import ConversationSumm
 from query_handlers.open_visited_challenge_node_query_handler import (
     OpenVisitedChallengeNodeQueryHandler,
 )
+from mcp_adapter.mcp_current_user import MCPCurrentUser
+from mcp_adapter.pip_mcp_adapter import PipMCPAdapter
 from utils.mediator import Mediator
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with pipMCPAdapter.server.session_manager.run():
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
 settings = Settings()
 app.add_middleware(
     CORSMiddleware,
@@ -103,6 +114,19 @@ challengeController = ChallengeController(
     currentUserDependency,
 )
 
+mcpCurrentUser = MCPCurrentUser(
+    currentUserService,
+    sessionTokenService,
+)
+pipMCPAdapter = PipMCPAdapter(
+    mediator,
+    mcpCurrentUser,
+)
+
 app.include_router(conversationsController.router)
 app.include_router(sessionsController.router)
 app.include_router(challengeController.router)
+app.mount(
+    "/mcp",
+    pipMCPAdapter.server.streamable_http_app(streamable_http_path="/"),
+)
